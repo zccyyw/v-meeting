@@ -23,7 +23,8 @@
     "dev:local": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d api realtime && npm run dev:front",
     "cert:dev": "node deploy/native/bin/gen-cert.mjs",
     "dev": "concurrently -k -n api,realtime,front -c blue,magenta,green \"npm run dev:api\" \"npm run dev:realtime\" \"npm run dev:front\"",
-    "codegraph:viz": "node .codegraph/scripts/export-viz.mjs"
+    "codegraph:viz": "node .codegraph/scripts/export-viz.mjs",
+    "diag:worker": "node ./scripts/diag-mediasoup-host.mjs"
   },
   "devDependencies": {
     "better-sqlite3": "^11.10.0",
