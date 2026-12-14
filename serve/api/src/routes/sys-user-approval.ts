@@ -39,7 +39,7 @@ function mapRow(row: ApprovalRow) {
 const CreateApprovalBody = z.object({
   requestType: z.enum(["create", "update", "delete", "resetPwd"]),
   targetUserId: z.number().optional().nullable(),
-  requestData: z.record(z.unknown()).optional().default({}),
+  requestData: z.record(z.string(), z.unknown()).optional().default({}),
 });
 
 const ApproveBody = z.object({

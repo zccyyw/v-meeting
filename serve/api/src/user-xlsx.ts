@@ -262,6 +262,12 @@ export type ParsedSheet = {
 /** 解析导入文件：读取表头并按数据键归一化每一行 */
 export async function parseUserSheet(buffer: Buffer): Promise<ParsedSheet> {
   const wb = new ExcelJS.Workbook();
+  // 【安全约束】必须用 buffer 版本（内部走 JSZip），不要改成
+  // wb.xlsx.read(stream) / readFile —— 那条路径会 require("unzipper")，
+  // 而 exceljs 4.4 锁定的 unzipper 0.10.x 存在 Zip Slip 任意文件写
+  // （GHSA-2756-j7rr-9464）。npm 的 overrides 在本仓库的 workspaces +
+  // 既有 override 组合下无法把 unzipper 抬到 0.12.5（npm 10/11 均复现），
+  // 故以「不进入该代码路径」作为补偿措施。详见 docs/dev/依赖漏洞清单.md。
   await wb.xlsx.load(buffer as unknown as ExcelJS.Buffer);
   const ws = wb.worksheets[0];
   if (!ws) throw new Error("invalid_xlsx");

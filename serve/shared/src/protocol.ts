@@ -124,7 +124,7 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     transportId: z.string(),
     kind: z.enum(["audio", "video"]),
     rtpParameters: z.unknown(),
-    appData: z.record(z.unknown()).optional(),
+    appData: z.record(z.string(), z.unknown()).optional(),
   }),
   z.object({
     type: z.literal("consume"),
@@ -350,7 +350,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     peerId: z.string(),
     producerId: z.string(),
     kind: z.enum(["audio", "video"]),
-    appData: z.record(z.unknown()).optional(),
+    appData: z.record(z.string(), z.unknown()).optional(),
     paused: z.boolean().optional(),
     source: z.enum(["microphone", "camera", "screen", "screen-audio"]).optional(),
   }),
@@ -375,7 +375,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     kind: z.enum(["audio", "video"]),
     rtpParameters: z.unknown(),
     peerId: z.string(),
-    appData: z.record(z.unknown()).optional(),
+    appData: z.record(z.string(), z.unknown()).optional(),
   }),
   z.object({
     type: z.literal("pong"),
