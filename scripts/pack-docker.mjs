@@ -5,6 +5,9 @@
  * Env:
  *   IMAGE_TAG          default latest
  *   DOCKER_PLATFORM    e.g. linux/amd64 | linux/arm64 (optional)
+ *   DB_PROFILE          mysql (default) | postgres | all
+ *                      compose 把两种数据库挂在 profiles 下；离线包默认只带
+ *                      mysql，避免白带一个数百 MB 的 postgres 镜像。
  *   VITE_API_BASE / VITE_WS_URL / VITE_APP_NAME / VITE_APP_LOGO  front build args
  */
 import {
@@ -168,18 +171,48 @@ run("docker", ["save", "-o", join(out, appTar), ...saveRefs]);
 // （阿里云/内网环境必然超时）。此后 compose 改 tag 离线包自动跟随，杜绝漂移。
 // 排除带 ${VAR} 的引用：meeting-api/realtime/web 为本仓库 build 产物，
 // 不在基础镜像范畴。
-function resolveBaseImages(composePath) {
-  const content = readFileSync(composePath, "utf8");
-  const refs = [...content.matchAll(/^[ \t]*image:[ \t]*(\S+)[ \t]*$/gm)].map((m) => m[1]);
-  const external = [...new Set(refs.filter((r) => !r.includes("${")))];
+function resolveBaseImages(composePath, dbProfile) {
+  // 按 service 分块解析，才能知道某条 image 属于哪个 profiles。
+  // 仍以 compose 为唯一事实源：改 tag / 换镜像时离线包自动跟随。
+  const lines = readFileSync(composePath, "utf8").split(/\r?\n/);
+  const services = [];
+  let cur = null;
+  for (const line of lines) {
+    const svc = line.match(/^  ([A-Za-z0-9_-]+):\s*$/);
+    if (svc) {
+      if (cur) services.push(cur);
+      cur = { name: svc[1], image: null, profiles: null };
+      continue;
+    }
+    if (!cur) continue;
+    const img = line.match(/^[ \t]+image:[ \t]*(\S+)[ \t]*$/);
+    if (img) cur.image = img[1];
+    const prof = line.match(/^[ \t]+profiles:[ \t]*\[([^\]]*)\]/);
+    if (prof) {
+      cur.profiles = prof[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, ""));
+    }
+  }
+  if (cur) services.push(cur);
+
+  const external = [...new Set(services
+    .filter((s) => s.image
+      && !s.image.includes("${")
+      && (dbProfile === "all" || !s.profiles || s.profiles.includes(dbProfile)))
+    .map((s) => s.image))];
   if (external.length === 0) {
     console.error(`✗ 未能从 ${composePath} 解析到任何基础镜像（image: 行），请检查 compose 文件格式`);
     process.exit(1);
   }
   return external;
 }
-const baseImages = resolveBaseImages(join(root, "docker-compose.yml"));
-console.log("-> 基础镜像：本地已存在且架构匹配则复用，否则拉取（FORCE_PULL=1 强制重拉）");
+const dbProfile = (process.env.DB_PROFILE || "mysql").trim().toLowerCase();
+if (!["mysql", "postgres", "all"].includes(dbProfile)) {
+  console.error(`✗ DB_PROFILE 只支持 mysql | postgres | all，收到：${dbProfile}`);
+  process.exit(1);
+}
+const baseImages = resolveBaseImages(join(root, "docker-compose.yml"), dbProfile);
+console.log(`-> 基础镜像（DB_PROFILE=${dbProfile}）：${baseImages.join(", ")}`);
+console.log("-> 本地已存在且架构匹配则复用，否则拉取（FORCE_PULL=1 强制重拉）");
 // 目标架构：DOCKER_PLATFORM 指定时取其平台；未指定时与镜像构建一致（宿主引擎架构）
 const targetArch = platform
   ? platform.split("/")[1]
@@ -301,6 +334,11 @@ writeFileSync(
     `Meeting Docker 离线包`,
     `tag=${tag}`,
     `platform=${platform || "host"}`,
+    `db_profile=${dbProfile}`,
+    "",
+    dbProfile === "all"
+      ? "本包含 mysql 与 postgres 两种数据库镜像，可按需切换 compose profile。"
+      : `本包仅包含 ${dbProfile} 数据库镜像；改用另一种数据库需以 DB_PROFILE=<driver> 重新打包，离线环境无法临时拉取镜像。`,
     "",
     `应用镜像 (in ${appTar}):`,
     ...built.map((b) => `  - ${b}`),

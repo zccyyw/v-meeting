@@ -170,14 +170,29 @@ if [ -d "$WORKSPACE_DIR/node_modules/mediasoup/worker/subprojects" ]; then
 fi
 
 # Rebuild better-sqlite3 (its install script was skipped by --ignore-scripts)
+# node-gyp 默认从 https://nodejs.org/download/release 拉 Node headers，代理/
+# 内网环境常 ECONNRESET（本次构建即因此失败）。官方 node 镜像自带
+# /usr/local/include/node，优先复用本地 headers，让编译完全不联网；
+# 非官方镜像则退到 NODE_MIRROR 指定的 dist 镜像（USE_CN_MIRROR=1 为 npmmirror）。
 echo "→ Rebuilding better-sqlite3..."
 cd "$WORKSPACE_DIR"
-if [ -n "$BASELINE_GLIBC" ]; then
-  # 基线模式：强制源码编译，避免 prebuild 产物带来不可控的 glibc 基线
-  npm rebuild better-sqlite3 --build-from-source
-else
-  npm rebuild better-sqlite3
+# 若前段已从镜像下载 headers 到 /tmp/node-headers（NODE_MIRROR 非默认时
+# 才会执行那段逻辑），沿用之；否则用官方 node 镜像自带的 headers 兜底。
+# 注意：默认 NODE_MIRROR 时那段逻辑整体被跳过，曾导致 node-gyp 回退到
+# nodejs.org 下载 headers 并 ECONNRESET —— 这里必须无条件兜住。
+if [ -z "${npm_config_nodedir:-}" ]; then
+  if [ -f /usr/local/include/node/node.h ]; then
+    export npm_config_nodedir=/usr/local
+    echo "→ better-sqlite3: using bundled Node headers at /usr/local/include/node"
+  else
+    # 默认走国内 dist 镜像；离线环境可用 NODE_HEADER_MIRROR 指向内网镜像。
+    export npm_config_disturl="${NODE_HEADER_MIRROR:-https://npmmirror.com/mirrors/node}/"
+    echo "→ better-sqlite3: using dist mirror ${npm_config_disturl}"
+  fi
 fi
+# --build-from-source 跳过 prebuild-install 的 GitHub 联网尝试；离线包也
+# 一律源码编译，避免 prebuilt 产物带来不可控的 glibc 基线。
+npm rebuild better-sqlite3 --build-from-source
 
 npm run build:shared
 npm run build -w @meeting/api
@@ -216,6 +231,13 @@ done
 #       再把 workspace 的 node_modules（根 + 各子包）复制进 staging。
 #       npm workspaces 的包链接（@meeting/* → serve/*）为相对 symlink，
 #       cp -a 复制后在 staging 目录结构中依然有效。
+# gen-cert.mjs resolves node-forge from bin/node_modules. Take a copy from the
+# already-installed workspace tree *before* prune drops devDependencies, instead
+# of running a second `npm install` inside staging (that pulls from the network,
+# creates a second package-lock and can drift from the locked version).
+mkdir -p "$STAGE/opt/meeting/bin/node_modules"
+cp -a "$WORKSPACE_DIR/node_modules/node-forge" "$STAGE/opt/meeting/bin/node_modules/"
+
 echo "→ Pruning devDependencies from workspace node_modules..."
 cd "$WORKSPACE_DIR"
 npm prune --omit=dev --no-audit --no-fund
@@ -229,6 +251,51 @@ for name in shared db api realtime; do
   fi
 done
 
+# ─── Trim payload to the runtime dependency closure ───
+# npm prune --omit=dev keeps the front-end's *production* deps (antd, react,
+# @tiptap ...) because workspaces hoist them into the root node_modules, while
+# the server only needs front/dist. Keep only what the four server workspaces
+# can actually reach, then strip docs/types/tests from what remains.
+echo "→ Pruning payload to runtime dependency closure..."
+node "$WORKSPACE_DIR/scripts/prune-payload.mjs" "$STAGE/opt/meeting/app"
+
+# Build-time self check: catch a missing package here, not on the customer's
+# machine. mediasoup's import also verifies its worker binary survived pruning.
+echo "→ Verifying runtime imports after pruning..."
+# Each dependency is resolved from its own workspace directory, exactly like
+# the real service does. Resolving from app/ alone reports false MISSING for
+# packages npm chose to nest under serve/<ws>/node_modules.
+( cd "$STAGE/opt/meeting/app" && node --input-type=module -e '
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const skip = new Set(["@meeting/db", "@meeting/shared", "@meeting/api", "@meeting/realtime"]);
+const app = process.cwd();
+let checked = 0, failed = 0;
+for (const ws of ["shared", "db", "api", "realtime"]) {
+  const wsDir = path.join(app, "serve", ws);
+  const pkg = JSON.parse(fs.readFileSync(path.join(wsDir, "package.json"), "utf8"));
+  const parent = pathToFileURL(path.join(wsDir, "index.js")).href;
+  for (const name of Object.keys(pkg.dependencies ?? {})) {
+    if (skip.has(name)) continue;
+    checked++;
+    let url;
+    try { url = import.meta.resolve(name, parent); }
+    catch (err) { console.error("[prune] MISSING " + name + " (serve/" + ws + "): " + err.message); failed++; continue; }
+    // Real load: catches files deleted inside a package and validates native
+    // modules / the mediasoup worker binary at the same time.
+    try { await import(url); }
+    catch (err) { console.error("[prune] BROKEN " + name + " (serve/" + ws + "): " + (err.message ?? err)); failed++; }
+  }
+}
+if (!fs.existsSync("../bin/node_modules/node-forge/package.json")) {
+  console.error("[prune] MISSING node-forge for gen-cert.mjs");
+  failed++;
+}
+if (failed) process.exit(1);
+console.log("[prune] runtime imports OK (" + checked + ")");
+' )
+
 # Copy front static files
 cp -r "$WORKSPACE_DIR/front/dist" "$STAGE/opt/meeting/app/front"
 
@@ -239,10 +306,8 @@ cp "$WORKSPACE_DIR/deploy/native/bin/gen-cert.mjs"   "$STAGE/opt/meeting/bin/"
 cp "$WORKSPACE_DIR/deploy/native/bin/start-all.mjs"  "$STAGE/opt/meeting/bin/"
 cp "$WORKSPACE_DIR/deploy/native/bin/stop-all.mjs"   "$STAGE/opt/meeting/bin/"
 
-# Install node-forge for gen-cert.mjs (pure-JS cert generation)
-cd "$STAGE/opt/meeting/bin"
-npm init -y > /dev/null 2>&1
-npm install node-forge --no-audit --no-fund --omit=dev 2>/dev/null
+# node-forge for gen-cert.mjs was copied into bin/node_modules before pruning;
+# no second npm install / package-lock inside staging.
 
 # Copy config template
 cp "$WORKSPACE_DIR/deploy/native/conf/env.example" "$STAGE/opt/meeting/conf/"

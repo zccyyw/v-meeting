@@ -130,6 +130,12 @@ if (payloadTar) {
       "[pack-native] WARNING: payload 内未找到 opt/meeting/runtime/bin/node —— 该包将要求目标机自备 Node 20+",
     );
   }
+  // gen-cert.mjs 从 bin/node_modules 解析 node-forge。下面的 copyNormalized
+  // 会跳过 node_modules，所以必须显式把 payload 里那份带进 bundle。
+  const payloadForge = join(tmp, "opt", "meeting", "bin", "node_modules", "node-forge");
+  if (existsSync(payloadForge)) {
+    copy(payloadForge, join(bundleDir, "bin", "node_modules", "node-forge"));
+  }
   rmSync(tmp, { recursive: true, force: true });
 } else {
   console.log("→ build packages");
@@ -148,6 +154,16 @@ if (payloadTar) {
   // 1) 避免 mediasoup postinstall 二次获取/编译 worker（qemu 下曾耗时数小时）
   // 2) 避免 qemu 下全量解压数万个文件
   // 先用 npm prune --omit=dev 裁掉 devDependencies，再复制进 bundle。
+  // gen-cert.mjs 从 bin/node_modules 解析 node-forge；它是根 devDependency，
+  // 马上要执行的 prune 会删掉它，故先复制一份（与 build-rpm.sh 一致）。
+  // 后面 copyNormalized 明确跳过 node_modules，这份不会被覆盖。
+  const forgeSrc = join(root, "node_modules", "node-forge");
+  if (existsSync(forgeSrc)) {
+    copy(forgeSrc, join(bundleDir, "bin", "node_modules", "node-forge"));
+  } else {
+    console.warn("[pack-native] WARNING: 缺少 node-forge，包内 gen-cert.mjs 将不可用");
+  }
+
   console.log("→ npm prune --omit=dev (reuse build-host node_modules)");
   run("npm", ["prune", "--omit=dev", "--no-audit", "--no-fund"]);
 
@@ -159,8 +175,21 @@ if (payloadTar) {
       copy(nmDir, join(bundleDir, "app", "serve", name, "node_modules"));
     }
   }
-  copy(join(root, "serve"), join(bundleDir, "app", "serve"));
+  // 与 deploy/rpm/build-rpm.sh 对齐：只带 package.json + dist（含 SQL），
+  // 不再把 serve/**/src、tsconfig、*.test.ts、*.d.ts 全量搬进包。
+  for (const name of ["shared", "db", "api", "realtime"]) {
+    const src = join(root, "serve", name);
+    const dst = join(bundleDir, "app", "serve", name);
+    copy(join(src, "package.json"), join(dst, "package.json"));
+    copy(join(src, "dist"), join(dst, "dist"));
+    const sql = join(src, "src", "sql");
+    if (existsSync(sql)) copy(sql, join(dst, "dist", "sql"));
+  }
   copy(join(root, "front", "dist"), join(bundleDir, "app", "front"));
+
+  // 与 rpm 链共用同一份裁剪逻辑，避免两条链各自漂移。
+  console.log("→ prune payload to runtime dependency closure");
+  run("node", [join(root, "scripts", "prune-payload.mjs"), join(bundleDir, "app")]);
 
   // 本地构建同样内嵌当前 Node 运行时（与 CI payload 路径一致）。
   // 注意只在 Linux 宿主上做：非 Linux（如 Windows 开发机的 PACK_NATIVE_FORCE=1）

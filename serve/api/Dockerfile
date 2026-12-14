@@ -16,12 +16,20 @@ COPY front/package.json ./front/
 COPY client/package.json ./client/
 # 可选 npm 镜像源：--build-arg NPM_REGISTRY=https://registry.npmmirror.com（默认空=官方源，CI 行为不变）
 ARG NPM_REGISTRY=""
+# better-sqlite3 是原生模块：node-gyp 默认从 nodejs.org/download/release 拉
+# Node headers，内网/代理环境必 ECONNRESET。官方 node 镜像自带
+# /usr/local/include/node，优先本地复用（零联网）；否则退到 npmmirror dist 镜像。
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \
     --mount=type=cache,target=/root/.cache/node-gyp,sharing=locked \
     if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
  && npm ci --ignore-scripts -w @meeting/shared -w @meeting/db -w @meeting/api \
- && npm rebuild better-sqlite3 \
+ && if [ -f /usr/local/include/node/node.h ]; then \
+      npm_config_nodedir=/usr/local npm rebuild better-sqlite3 --build-from-source; \
+    else \
+      npm_config_disturl=https://npmmirror.com/mirrors/node/ npm rebuild better-sqlite3 --build-from-source; \
+    fi \
  && rm -rf node_modules/better-sqlite3/build/Release/obj node_modules/better-sqlite3/build/Release/obj.target \
+            node_modules/better-sqlite3/build/Release/.deps \
             node_modules/better-sqlite3/build/Release/sqlite3.a node_modules/better-sqlite3/build/Release/test_extension.node \
             node_modules/better-sqlite3/build/Release/deps
 
@@ -32,12 +40,22 @@ RUN npm run build -w @meeting/shared \
   && npm run build -w @meeting/db \
   && npm run build -w @meeting/api \
   && mkdir -p serve/api/dist/sql \
-  && cp -r serve/api/src/sql/. serve/api/dist/sql/
+  && cp -r serve/api/src/sql/. serve/api/dist/sql/ \
+  && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22.23-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=deps /app /app
+# 只搬运行时文件：deps 阶段还含 serve/*/src、tsconfig、构建脚本与 devDeps，
+# 整目录 COPY 会把它们全带进最终镜像（ENV NODE_ENV=production 不会删文件）。
+COPY --from=deps /app/package.json ./package.json
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/serve/shared/package.json ./serve/shared/package.json
+COPY --from=deps /app/serve/shared/dist ./serve/shared/dist
+COPY --from=deps /app/serve/db/package.json ./serve/db/package.json
+COPY --from=deps /app/serve/db/dist ./serve/db/dist
+COPY --from=deps /app/serve/api/package.json ./serve/api/package.json
+COPY --from=deps /app/serve/api/dist ./serve/api/dist
 WORKDIR /app/serve/api
 EXPOSE 8080
 # exec 让 node 替换 shell 成为 PID1：SIGTERM 直达 node 触发优雅停机，

@@ -62,6 +62,8 @@ ENV PYTHON=/opt/mediasoup-venv/bin/python
 # 自动回退路径。国内网络无法访问 GitHub Releases 时显式开启本地编译：
 #   --build-arg SKIP_WORKER_PREBUILT=true
 ARG SKIP_WORKER_PREBUILT=false
+# 同 api 镜像：better-sqlite3 的 node-gyp 优先用官方镜像自带的
+# /usr/local/include/node，避免联网下载 headers 被 nodejs.org 断流。
 RUN --mount=type=cache,target=/root/.cache/node-gyp,sharing=locked \
     node ./patch-mediasoup-wrap.cjs ${GHPROXY} \
   && cd node_modules/mediasoup \
@@ -73,8 +75,14 @@ RUN --mount=type=cache,target=/root/.cache/node-gyp,sharing=locked \
        unset MEDIASOUP_SKIP_WORKER_PREBUILT_DOWNLOAD; \
      fi \
   && node npm-scripts.mjs postinstall \
-  && cd /app && npm rebuild better-sqlite3 \
+  && cd /app \
+  && if [ -f /usr/local/include/node/node.h ]; then \
+       npm_config_nodedir=/usr/local npm rebuild better-sqlite3 --build-from-source; \
+     else \
+       npm_config_disturl=https://npmmirror.com/mirrors/node/ npm rebuild better-sqlite3 --build-from-source; \
+     fi \
   && rm -rf node_modules/better-sqlite3/build/Release/obj node_modules/better-sqlite3/build/Release/obj.target \
+            node_modules/better-sqlite3/build/Release/.deps \
             node_modules/better-sqlite3/build/Release/sqlite3.a node_modules/better-sqlite3/build/Release/test_extension.node \
             node_modules/better-sqlite3/build/Release/deps
 
@@ -83,12 +91,23 @@ COPY serve/db ./serve/db
 COPY serve/realtime ./serve/realtime
 RUN npm run build -w @meeting/shared \
   && npm run build -w @meeting/db \
-  && npm run build -w @meeting/realtime
+  && npm run build -w @meeting/realtime \
+  && npm prune --omit=dev --no-audit --no-fund
 
 FROM node:22.23-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=deps /app /app
+# 只搬运行时文件：/app 里还有 src、patch 脚本、mediasoup 本地编译工具链
+# （/opt/mediasoup-venv 不在 /app，本来也不会被带过来）与 devDependencies。
+# node_modules 内包含已编译的 mediasoup-worker，必须整体保留。
+COPY --from=deps /app/package.json ./package.json
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/serve/shared/package.json ./serve/shared/package.json
+COPY --from=deps /app/serve/shared/dist ./serve/shared/dist
+COPY --from=deps /app/serve/db/package.json ./serve/db/package.json
+COPY --from=deps /app/serve/db/dist ./serve/db/dist
+COPY --from=deps /app/serve/realtime/package.json ./serve/realtime/package.json
+COPY --from=deps /app/serve/realtime/dist ./serve/realtime/dist
 WORKDIR /app/serve/realtime
 EXPOSE 8082
 EXPOSE 40000-41000/udp
