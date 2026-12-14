@@ -14,6 +14,7 @@
     "pack:rpm": "node ./scripts/pack-rpm.mjs",
     "gen:docs": "node ./scripts/gen-install-docs.mjs",
     "test": "npm run test -ws --if-present",
+    "audit:deps": "node ./scripts/audit-deps.mjs",
     "migrate": "npm run migrate -w @meeting/api",
     "seed": "npm run seed -w @meeting/api",
     "db:reset": "npm run db:reset -w @meeting/api",

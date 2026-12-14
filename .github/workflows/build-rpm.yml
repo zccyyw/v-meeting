@@ -90,6 +90,14 @@ jobs:
       - name: Check env templates match schema
         run: node scripts/gen-env-templates.mjs --check
 
+      # 依赖安全巡检（docs/dev/依赖漏洞清单.md 批次 C）：只报告、不阻断。
+      # 仓库里有若干「上游未修 / 当前代码路径不可达」的已评估项，登记在
+      # scripts/security-audit-baseline.json；这里真正关心的是**基线外的新通告**。
+      # audit 必须打官方 registry（镜像源不实现 /-/npm/v1/security/audits 接口）。
+      - name: Audit dependencies (report only)
+        continue-on-error: true
+        run: node scripts/audit-deps.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
       - id: set-matrix
         run: |
           # 仓库为 public：arm64 使用 GitHub 官方免费原生 ARM runner
