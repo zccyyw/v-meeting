@@ -43,7 +43,7 @@ export const HEADERS = {
     "#   · RPM / DEB / Native 离线包（主机部署） → deploy/native/conf/env.example",
     "# 关键差异：本文件的 VITE_API_BASE / VITE_WS_URL 为「本地直连」值，",
     "# 生产环境取值不同（/api、auto），混用会导致前端请求不到 API。",
-    "# Docs: docs/install/ · docs/变更日志.md",
+    "# Docs: docs/install/ · docs/dev/变更日志.md",
     "# ============================================================",
   ],
   host: [
@@ -65,7 +65,7 @@ export const HEADERS = {
     "#   · 本地开发调试                    → .env.example",
     "#   · RPM / DEB / Native 离线包（主机部署）→ deploy/native/conf/env.example",
     "# 直接 docker-compose up -d 启动，无需 -f / --profile / --env-file 参数",
-    "# Docs: docs/install/本地部署说明-docker.md · docs/变更日志.md",
+    "# Docs: docs/install/本地部署说明-docker.md · docs/dev/变更日志.md",
     "# ============================================================",
   ],
 };

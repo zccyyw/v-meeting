@@ -1,17 +1,17 @@
 # Meeting — 浏览器端视频会议系统
 
-一个可内网部署、基于 WebRTC 的视频会议系统。采用 mediasoup SFU 架构，前端为 PWA，支持快速会议、预约会议（含审批流）、等候室、屏幕共享、主持人管控、实时聊天与弹幕等能力，**适配信创国产化环境**（银河麒麟、统信 UOS、中科方德，x86_64 / aarch64 / loongarch64，全离线部署）。
+一个可内网部署、基于 WebRTC 的视频会议系统。采用 mediasoup SFU 架构，前端为 React 单页应用（PWA 能力已内置、当前默认关闭），支持快速会议、预约会议（含审批流）、等候室、屏幕共享、主持人管控、实时聊天与弹幕等能力，**适配信创国产化环境**（银河麒麟、统信 UOS、中科方德，x86_64 / aarch64 / loongarch64，全离线部署）。
 
 ## 技术选型
 
 | 层级 | 技术 | 说明 |
 |------|------|------|
-| 前端 | React 19 + Vite 8 + TypeScript | PWA，Ant Design 6，构建目标 ES2020（兼容国产浏览器老内核） |
+| 前端 | React 19 + Vite 8 + TypeScript | Ant Design 6，构建目标 ES2020（兼容国产浏览器老内核）；PWA 能力内置、当前默认关闭（见 `front/vite.config.ts` 的 `[PWA-RESTORE]`） |
 | WebRTC 客户端 | mediasoup-client 3.25.3 | 与服务端 SFU 配合，支持 VP8 / H264 |
 | 国际化 | i18next + react-i18next | 中英文双语 |
 | 信令服务 | Node.js + ws + mediasoup 3.22 | WebSocket 信令 + SFU 媒体转发 |
 | API 服务 | Fastify 5 + TypeScript | 账号、会议、令牌、用户管理 |
-| 数据库 | SQLite（默认，零依赖）/ MySQL 8 / PostgreSQL 12 | 由 `DB_DRIVER` / `COMPOSE_PROFILES` 决定 |
+| 数据库 | SQLite（零依赖）/ MySQL 8 / PostgreSQL 16 | 由 `DB_DRIVER` / `COMPOSE_PROFILES` 决定；不配置时代码层兜底 SQLite，交付模板默认 MySQL |
 | 缓存/会话 | Redis 7（默认内存模式，零依赖） | 登录会话、房间瞬时状态 |
 | 共享协议 | Zod | 前后端复用的消息校验 |
 | 反向代理 | Caddy 2 / Nginx | 生产 HTTPS 终结 |
@@ -21,7 +21,7 @@
 
 ```
 meeting/
-├── front/                 # 前端（Vite + React + PWA）
+├── front/                 # 前端（Vite + React + antd，PWA 能力内置、默认关闭）
 ├── serve/
 │   ├── api/               # REST API（Fastify）：账号/会议/用户管理/审批
 │   ├── realtime/          # WebSocket 信令 + mediasoup SFU
@@ -33,15 +33,16 @@ meeting/
 │   ├── native/            # 离线发布包：install.sh + systemd + gateway + 配置工具
 │   └── rpm/               # RPM / DEB 打包（builder 镜像与脚本，两者共用）
 ├── scripts/               # 打包（pack*）与开发脚本
-├── docs/
-│   ├── 项目打包与部署说明.md   # 部署主文档（首次安装 / 升级）
-│   ├── 项目功能说明.md
-│   ├── 需求实现说明.md        # 需求实现分析 + 改造设计
-│   ├── 信创适配方案.md        # 信创环境适配方案
-│   ├── 变更日志.md
+├── docs/                  # 资料目录（未纳入 git，导航见下方「文档」）
 │   ├── install/           # 按部署方式拆分（md + docx，脚本生成）
+│   ├── reference/         # 功能说明、需求实现、角色权限、主持人工具
+│   ├── design/            # 信创适配、可行性与架构方案
+│   ├── dev/               # 变更日志、开发机排查方案
+│   ├── guide/             # 用户使用手册（md + docx）
 │   ├── tests/             # 测试用例与测试报告
-│   └── customer/          # 客户资料（需求文档、系统说明、竞品对比）
+│   ├── customer/          # 客户资料（需求文档、系统说明、竞品对比）
+│   ├── word/              # 技术规格 / 需求文档（xlsx、docx）
+│   └── 项目修改说明.md     # 每次代码修改的记录（规则见 .cursor/rules）
 ├── client/                # 预留：未来原生 / 桌面客户端
 ├── docker-compose.yml     # 统一编排（SQLite/MySQL/PG 由 profiles 切换）
 ├── Caddyfile              # 生产反向代理配置
@@ -54,14 +55,14 @@ meeting/
 > - `.env.production.example` — Docker Compose 在线部署 / Docker 离线镜像部署（会被打包为离线包内的 `env.example`）
 > - `deploy/native/conf/env.example` — RPM / DEB / 离线发布包主机部署
 
-> 💡 数据库与缓存**默认零依赖**（SQLite + 内存 Redis），无需安装 MySQL / Redis 即可运行。
+> 💡 不做任何配置时数据库走 SQLite、缓存走进程内 Redis（**零依赖**，无需安装 MySQL / Redis）；三份交付模板默认 MySQL + Redis 容器，开箱即用。
 
 ## 快速开始（本地开发）
 
 ### 前置条件
 
 - Node.js ≥ 20
-- 数据库：默认 SQLite（零依赖），可选 MySQL 8 / PostgreSQL 12
+- 数据库：不配 `DB_DRIVER` 时走 SQLite（零依赖），可选 MySQL 8 / PostgreSQL 16
 - Redis：默认内存模式（零依赖），可选 Redis 7
 - Chrome / Edge / 奇安信浏览器等 Chromium 内核浏览器
 
@@ -155,7 +156,7 @@ PACK_ZIP=0 npm run pack:docker
 
 > ⚠️ 云平台安全组需**单独放行 UDP 40000-41000 入方向**，否则能进会议但看不到/听不到对方。
 
-> 📌 **已知限制**：音视频转发为单 mediasoup worker（约支撑 50 并发参会者）、realtime 必须单实例部署、录制为客户端 WebM（单文件 ≤1GB，磁盘水位/保留期可配置）等架构边界，详见 `docs/项目功能说明.md` 十六「已知限制与扩容路径」。
+> 📌 **已知限制**：音视频转发为单 mediasoup worker（约支撑 50 并发参会者）、realtime 必须单实例部署、录制为客户端 WebM（单文件 ≤1GB，磁盘水位/保留期可配置）等架构边界，详见 `docs/reference/项目功能说明.md` 十六「已知限制与扩容路径」。
 
 ## 功能清单
 
@@ -200,27 +201,34 @@ PACK_ZIP=0 npm run pack:docker
 - 密码策略（≥10 位、复杂度、15 天过期、首登/弱口令强制改密）、密码 AES-GCM 加密传输
 - 登录失败 5 次锁定 1 分钟、操作日志（可按字段查询 / 导出 / 保留期配置）
 - 页面空闲超时自动退出（默认 10 分钟，会议中除外）
-- 系统在线人数限制（默认 20，仅 system 可见可配）
+- 系统在线人数限制（默认 20，仅 sysadmin 隐藏账号可见可配）
 
 **其他**
-- 中英文双语、PWA 离线缓存、录制列表
+- 中英文双语、录制列表（PWA 离线缓存能力内置，当前默认关闭）
 
 ## 文档
 
 | 文档 | 内容 |
 |------|------|
-| [项目打包与部署说明](docs/项目打包与部署说明.md) | 部署主文档（构建产物、首次安装、升级、故障排查） |
-| [项目功能说明](docs/项目功能说明.md) | 功能模块详解 |
-| [需求实现说明](docs/需求实现说明.md) | 需求实现现状 + 改造设计 |
-| [信创适配方案](docs/信创适配方案.md) | 信创环境（麒麟 / UOS / 方德）适配方案 |
-| [变更日志](docs/变更日志.md) | 版本变更记录 |
-| `docs/install/` | 按部署方式拆分的部署文档（含 docx，可交付客户） |
-| `docs/tests/` | 测试用例与测试报告 |
+| [本地部署说明（Docker）](docs/install/本地部署说明-docker.md) | 容器化部署：构建产物、首次安装、升级、故障排查 |
+| [本地部署说明（主机包）](docs/install/本地部署说明-native.md) | RPM / DEB / 离线 zip：systemd 单元、`configure.mjs` |
+| [项目功能说明](docs/reference/项目功能说明.md) | 功能模块详解 + 十六「已知限制与扩容路径」 |
+| [需求实现说明](docs/reference/需求实现说明.md) | 需求实现现状 + 改造设计 |
+| [角色权限划分](docs/reference/角色权限划分.md) | 三员分立与 RBAC 口径 |
+| [主持人工具功能清单](docs/reference/主持人工具功能清单.md) | 会中管控项一览 |
+| [信创适配方案](docs/design/信创适配方案.md) | 信创环境（麒麟 / UOS / 方德）适配方案 |
+| [用户使用手册](docs/guide/用户使用手册.md) | 面向最终用户 |
+| [变更日志](docs/dev/变更日志.md) | 版本变更记录（含架构评审条目） |
+| [项目修改说明](docs/项目修改说明.md) | 每次代码修改的改动记录 |
+| `docs/tests/` | 功能测试用例 / 报告、稳定性用例、黑盒测试报告 |
 | `docs/customer/` | 客户提供的资料（需求、系统说明、竞品对比） |
+| `docs/word/` | 技术规格与需求文档（xlsx / docx，可交付） |
+
+> 注：`docs/` 为本地资料目录，未纳入 git（见 `.gitignore`）；克隆仓库后只有代码与部署脚本，文档需随交付包分发。
 
 ## 生产部署
 
-**推荐顺序**：Docker 镜像 → RPM / DEB 包 → 离线 tar 包，详见[项目打包与部署说明](docs/项目打包与部署说明.md)。
+**推荐顺序**：Docker 镜像 → RPM / DEB 包 → 离线 tar 包，详见[本地部署说明（Docker）](docs/install/本地部署说明-docker.md) 与[主机包部署说明](docs/install/本地部署说明-native.md)。
 
 | 方式 | 适用 | 首次安装 | 升级 |
 |------|------|---------|------|
@@ -233,7 +241,7 @@ PACK_ZIP=0 npm run pack:docker
 
 > 升级通用原则：先备份（数据库 + `.env`）；配置与数据目录自动保留；服务启动时**自动执行数据库迁移**；升级后按文档检查清单验收。
 
-快速启动（Docker Compose，默认 SQLite 零依赖，自动初始化）：
+快速启动（Docker Compose；`.env.production.example` 已给出可用的默认值，含 MySQL / Redis / Caddy）：
 
 ```bash
 cp .env.production.example .env
@@ -306,7 +314,7 @@ curl -k https://127.0.0.1/api/healthz
 
 ## 信创适配
 
-已适配国产服务器与客户端环境，详见[信创适配方案](docs/信创适配方案.md)：
+已适配国产服务器与客户端环境，详见[信创适配方案](docs/design/信创适配方案.md)：
 
 - **服务器**：银河麒麟 V10（SP1 起）、中科方德 —— x86_64 / aarch64 / loongarch64（龙芯排第三优先级）
 - **客户端**：奇安信浏览器（涉密版）、UOS 浏览器等 Chromium 内核浏览器（前端构建目标 ES2020）

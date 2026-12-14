@@ -153,7 +153,7 @@ export async function loadSessionUser(
 
   // ── 旧表：users（向后兼容）──
 
-  // [P2-10] 退役计划：legacy users 分支计划于后续主版本移除（决策记录见 docs/变更日志.md 2026-09-20）；
+  // [P2-10] 退役计划：legacy users 分支计划于后续主版本移除（决策记录见 docs/dev/变更日志.md 2026-09-20）；
   // 移除前提：存量部署完成 sys_user 迁移，且 login/change-password 的 users 回退分支一并清理。
   const [rows] = await db.query(
     `SELECT id, username, display_name, role, status, phone
