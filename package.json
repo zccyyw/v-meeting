@@ -1,6 +1,7 @@
 {
   "name": "meeting",
   "private": true,
+  "license": "UNLICENSED",
   "workspaces": [
     "front",
     "serve/*",

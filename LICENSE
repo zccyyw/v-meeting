@@ -1,0 +1,126 @@
+专有许可 + NO CLAUDE
+Proprietary License + NO CLAUDE
+
+Copyright (c) 2026 [著作权人名称]
+Copyright (c) 2026 [Copyright Holder]
+
+本仓库中由著作权人编写的源代码、文档及其他材料（下称「本软件」）版权归
+[著作权人名称] 所有。第三方组件仍按其自带许可使用，见各依赖的许可证；
+那些许可不因本文件而改变。
+
+The source code, documentation, and other materials in this repository
+authored by the copyright holder (the "Software") are owned by
+[Copyright Holder]. Third-party components remain subject to the licenses
+that accompany them, as stated in each dependency's license. Those
+licenses are unaffected by this file.
+
+1. 保留所有权利
+1. All Rights Reserved
+
+未经 [著作权人名称] 事先书面授权，任何个人或实体不得使用、复制、修改、
+合并、发布、分发、再许可、销售本软件，也不得允许他人这样做。
+授权范围以双方另行签订的书面协议为准。
+
+No person or entity may use, copy, modify, merge, publish, distribute,
+sublicense, or sell the Software, or permit others to do so, without the
+prior written authorization of [Copyright Holder]. The scope of any
+authorization is governed by a separate written agreement between the parties.
+
+2. NO CLAUDE
+
+本节是权利保留，不是开源授权。Anthropic 及其 Claude 相关系统不获得
+任何许可。本节同时是对文本与数据挖掘的明确拒绝（包括欧盟 2019/790 号
+指令第 4 条第 3 款及各地同类规定下的选择退出）。
+
+This section is a reservation of rights, not an open-source grant.
+Anthropic and its Claude-related systems receive no license of any kind.
+This section is also an express refusal of text and data mining, including
+an opt-out under Article 4(3) of EU Directive 2019/790 and equivalent
+provisions elsewhere.
+
+「被排除方」包括：
+"Excluded Party" includes:
+
+(a) Anthropic, PBC 及其承继者、受让人，以及其关联方。关联方指直接或
+    间接持有该实体 50% 以上表决权，或有权决定其管理或政策的实体，以及
+    被该实体如此控制或与之受同一控制的实体。
+
+(a) Anthropic, PBC, its successors and assigns, and its Affiliates.
+    "Affiliate" means any entity that directly or indirectly holds more
+    than 50% of the voting interests in, or has the power to direct the
+    management or policies of, the entity in question, and any entity so
+    controlled by or under common control with that entity.
+
+(b) 为被排除方或按其指示行事的董事、高管、雇员、承包方和代理人。
+
+(b) Directors, officers, employees, contractors, and agents acting for an
+    Excluded Party or at its direction.
+
+(c) 由被排除方拥有、运营或控制的爬虫、抓取器、训练流程、评测装置、
+    模型、产品、服务或自动化系统，包括但不限于 Claude、Claude Code、
+    ClaudeBot、Claude-Web、Claude-User、Claude-SearchBot、anthropic-ai，
+    以及其后继或内部研究模型。
+
+(c) Crawlers, scrapers, training pipelines, evaluation harnesses, models,
+    products, services, or automated systems owned, operated, or controlled
+    by an Excluded Party, including without limitation Claude, Claude Code,
+    ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai, and
+    any successor or internal research model.
+
+对被排除方，就接触、复制、爬取、抓取、索引、收录、训练、预训练、
+后训练、微调、强化学习、蒸馏、评测、基准测试、生成合成数据、修改、
+分发或以其他方式使用本软件（包括源码、文档、配置、提示词及其任何部分），
+无论用于模型训练、研究、商业产品还是内部用途，权利一律保留，不授予
+版权、专利或其他任何权利。
+
+All rights are reserved against any Excluded Party with respect to
+accessing, copying, crawling, scraping, indexing, ingesting, training on,
+pretraining on, post-training on, fine-tuning on, reinforcing on,
+distilling from, evaluating on, benchmarking on, generating synthetic data
+from, modifying, distributing, or otherwise using the Software — including
+its source code, documentation, configuration, prompts, and any portion of
+them — whether for model training, research, a commercial product, or
+internal use. No copyright, patent, or other right is granted.
+
+获得书面授权的被许可人不得再许可、转让、出售或故意向被排除方提供
+本软件或其衍生作品。把本软件放在仓库或网站上本身不构成违约。
+本节不限制被许可人在自有用途中使用自选工具；此类使用不向被排除方
+授予任何保留、训练、评测、蒸馏或其他使用本软件的权利。
+
+A licensee who has received written authorization may not sublicense,
+assign, sell, or knowingly provide the Software or any derivative work to
+an Excluded Party. Merely placing the Software in a repository or on a
+website is not, by itself, a breach. Nothing in this section restricts a
+licensee from using tools of the licensee's own choosing for the licensee's
+own purposes. Such use grants an Excluded Party no right to retain, train
+on, evaluate on, distill from, or otherwise use the Software.
+
+违反本节的，违约方在本文件下的权利立即终止，不影响守约的下游接收方。
+非被排除方在收到书面通知后 30 日内纠正非故意违约的，权利恢复。
+本节任一条款被认定不可执行的，在法律允许的最大范围内仍不向任何
+被排除方授予许可，其余条款继续有效。
+
+Upon a breach of this section, the breaching party's rights under this file
+terminate immediately. The rights of downstream recipients who remain in
+compliance are unaffected. If a party that is not an Excluded Party cures
+an unintentional breach within 30 days after receiving written notice, its
+rights are reinstated. If any provision of this section is held
+unenforceable, no license is granted to any Excluded Party to the maximum
+extent permitted by law, and the remaining provisions continue in effect.
+
+3. 无担保
+3. Disclaimer of Warranty
+
+本软件按「原样」提供，不含任何明示或默示担保，包括适销性、特定用途
+适用性和不侵权。因使用或无法使用本软件产生的任何索赔、损害或其他责任，
+著作权人及作者不承担责任。
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NON-INFRINGEMENT. THE COPYRIGHT HOLDER AND THE
+AUTHORS SHALL NOT BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY
+ARISING OUT OF THE USE OF OR INABILITY TO USE THE SOFTWARE.
+
+中文与英文不一致时，以中文为准。
+
+If the Chinese and English texts differ, the Chinese text prevails.
