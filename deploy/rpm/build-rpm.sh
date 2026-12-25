@@ -265,7 +265,10 @@ echo "→ Verifying runtime imports after pruning..."
 # Each dependency is resolved from its own workspace directory, exactly like
 # the real service does. Resolving from app/ alone reports false MISSING for
 # packages npm chose to nest under serve/<ws>/node_modules.
-( cd "$STAGE/opt/meeting/app" && node --input-type=module -e '
+# --experimental-import-meta-resolve 必须加：Node 22 下 import.meta.resolve 的
+# 第二个参数 parent 默认被忽略（只在 eval 模块所在目录解析），会导致嵌套在
+# serve/<ws>/node_modules 的 zod / ws 被误报 MISSING；开启后 parent 才生效。
+( cd "$STAGE/opt/meeting/app" && node --experimental-import-meta-resolve --input-type=module -e '
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
