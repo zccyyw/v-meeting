@@ -36,12 +36,29 @@ RUN --mount=type=cache,target=/root/.npm,sharing=locked \
 COPY serve/shared ./serve/shared
 COPY serve/db ./serve/db
 COPY serve/api ./serve/api
+# prune 必须带 -w 限定本镜像需要的 workspace：
+#   不加 -w 时 npm 按「整个 monorepo」重建依赖树，会把 realtime 的 mediasoup、front 的
+#   vue 等生产依赖一起装进来，并执行它们的安装脚本——mediasoup 的 postinstall 会尝试
+#   下载/编译 worker，而本镜像只有 python3（无 pip），直接导致构建失败。
+# --ignore-scripts：安装脚本已在 npm ci 阶段显式处理过（better-sqlite3 单独 rebuild），
+#   这里只需调整依赖树，不需要再跑任何脚本。
+# 另外 lockfile 里部分依赖（zod 等）被嵌在 serve/<ws>/node_modules 而非根目录，
+#   只拷根 node_modules 会让镜像启动时 MODULE_NOT_FOUND；先把完整运行时依赖树
+#   收进 /runtime，最终阶段整体搬运（见下方 COPY --from=deps /runtime）。
 RUN npm run build -w @meeting/shared \
   && npm run build -w @meeting/db \
   && npm run build -w @meeting/api \
   && mkdir -p serve/api/dist/sql \
   && cp -r serve/api/src/sql/. serve/api/dist/sql/ \
-  && npm prune --omit=dev --no-audit --no-fund
+  && npm prune --omit=dev --ignore-scripts \
+       -w @meeting/shared -w @meeting/db -w @meeting/api --no-audit --no-fund \
+  && mkdir -p /runtime/serve \
+  && cp -a node_modules /runtime/ \
+  && for w in shared db api; do \
+       if [ -d "serve/$w/node_modules" ]; then \
+         mkdir -p "/runtime/serve/$w" && cp -a "serve/$w/node_modules" "/runtime/serve/$w/"; \
+       fi; \
+     done
 
 FROM node:22.23-bookworm-slim
 WORKDIR /app
@@ -49,7 +66,8 @@ ENV NODE_ENV=production
 # 只搬运行时文件：deps 阶段还含 serve/*/src、tsconfig、构建脚本与 devDeps，
 # 整目录 COPY 会把它们全带进最终镜像（ENV NODE_ENV=production 不会删文件）。
 COPY --from=deps /app/package.json ./package.json
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /runtime/node_modules ./node_modules
+COPY --from=deps /runtime/serve ./serve
 COPY --from=deps /app/serve/shared/package.json ./serve/shared/package.json
 COPY --from=deps /app/serve/shared/dist ./serve/shared/dist
 COPY --from=deps /app/serve/db/package.json ./serve/db/package.json

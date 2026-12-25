@@ -89,10 +89,23 @@ RUN --mount=type=cache,target=/root/.cache/node-gyp,sharing=locked \
 COPY serve/shared ./serve/shared
 COPY serve/db ./serve/db
 COPY serve/realtime ./serve/realtime
+# 同 api 镜像：prune 必须带 -w 只保留本镜像需要的 workspace，否则会把 front/api 的
+# 生产依赖一起装进来；--ignore-scripts 避免重复触发 mediasoup 的 postinstall
+# （worker 已在上一步构建完成，重复执行会重新下载/编译）。
+# /runtime 收拢完整运行时依赖树：lockfile 中 ws / zod 等被嵌在 serve/realtime/node_modules，
+# 只拷根 node_modules 会导致运行期 MODULE_NOT_FOUND。
 RUN npm run build -w @meeting/shared \
   && npm run build -w @meeting/db \
   && npm run build -w @meeting/realtime \
-  && npm prune --omit=dev --no-audit --no-fund
+  && npm prune --omit=dev --ignore-scripts \
+       -w @meeting/shared -w @meeting/db -w @meeting/realtime --no-audit --no-fund \
+  && mkdir -p /runtime/serve \
+  && cp -a node_modules /runtime/ \
+  && for w in shared db realtime; do \
+       if [ -d "serve/$w/node_modules" ]; then \
+         mkdir -p "/runtime/serve/$w" && cp -a "serve/$w/node_modules" "/runtime/serve/$w/"; \
+       fi; \
+     done
 
 FROM node:22.23-bookworm-slim
 WORKDIR /app
@@ -101,7 +114,8 @@ ENV NODE_ENV=production
 # （/opt/mediasoup-venv 不在 /app，本来也不会被带过来）与 devDependencies。
 # node_modules 内包含已编译的 mediasoup-worker，必须整体保留。
 COPY --from=deps /app/package.json ./package.json
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /runtime/node_modules ./node_modules
+COPY --from=deps /runtime/serve ./serve
 COPY --from=deps /app/serve/shared/package.json ./serve/shared/package.json
 COPY --from=deps /app/serve/shared/dist ./serve/shared/dist
 COPY --from=deps /app/serve/db/package.json ./serve/db/package.json
